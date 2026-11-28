@@ -1,7 +1,10 @@
-.env
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+.env
+.venv/
+venv/
 uploads/
+KDR_OEE_Hackathon.pdf
+jury/shift_answers.csv
+jury/stop_answers.csv
 .DS_Store
-*.log
