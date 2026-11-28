@@ -57,10 +57,9 @@ VALID_CATEGORIES: list[str] = [
 ALL_CATEGORIES: list[str] = [*VALID_CATEGORIES, "не определено"]
 
 MODEL_ROUTER_ORDER: list[str] = [
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-flash-latest",
     "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-latest",
 ]
 
 KEYWORD_RULES: list[tuple[str, tuple[str, ...]]] = [
@@ -470,7 +469,7 @@ def _post_gemini_endpoint(url: str, body: bytes, api_key: str) -> dict[str, Any]
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=15, context=create_ssl_context()) as resp:
+        with urllib.request.urlopen(req, timeout=30, context=create_ssl_context()) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
         err_body = err.read().decode("utf-8", errors="replace")
