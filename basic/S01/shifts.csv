@@ -1,0 +1,2 @@
+﻿machine_id,shift_id,product,start,end,planned_seconds,ideal_cycle_s,active_cavities,target_good
+TPA-01,S01,Корпус,2026-11-01T08:00:00+05:00,2026-11-01T16:00:00+05:00,27000,30,2,1500

@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OEE Аналитика ТПА · Разбор смен и простоев</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #2b384e;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --cyan: #06b6d4;
+      --slate: #64748b;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .control-group label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    select, input[type="password"], input[type="text"], button {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
+
+    select:focus, input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    button {
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+      font-weight: 500;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: #253449;
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border-color: transparent;
+    }
+
+    .btn-success {
+      background: #15803d;
+      border-color: #16a34a;
+      color: #fff;
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background: #16a34a;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .panel-title {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .folder-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .tab-btn {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .shift-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+
+    .shift-item {
+      text-align: left;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .shift-item.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .shift-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    .shift-item-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      gap: 6px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-folder {
+      background: rgba(99, 102, 241, 0.16);
+      color: #a5b4fc;
+      border-color: rgba(99, 102, 241, 0.35);
+    }
+
+    .badge-warn {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .badge-ok {
+      background: rgba(34, 197, 94, 0.15);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    .badge-cat-поломка { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+    .badge-cat-ожидание { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+    .badge-cat-переналадка { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.4); }
+    .badge-cat-плановое { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border-color: rgba(168, 85, 247, 0.4); }
+    .badge-cat-иное { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.4); }
+    .badge-cat-не { background: rgba(100, 116, 139, 0.18); color: #94a3b8; border-color: rgba(100, 116, 139, 0.4); }
+
+    .main-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .shift-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .shift-header h2 {
+      margin: 0;
+      font-size: 1.3rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .kpi-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .kpi-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .oee-highlight {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: linear-gradient(145deg, rgba(14, 165, 233, 0.14), rgba(99, 102, 241, 0.08));
+    }
+
+    .timeline-bar {
+      display: flex;
+      height: 28px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0f172a;
+    }
+
+    .tl-seg {
+      position: relative;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.92);
+      overflow: hidden;
+      white-space: nowrap;
+      border-right: 1px solid rgba(11, 17, 32, 0.7);
+      background: rgba(15, 23, 42, 0.92);
+    }
+
+    .tl-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 100%;
+      pointer-events: none;
+    }
+
+    .tl-label {
+      position: relative;
+      z-index: 1;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+    }
+
+    .tl-RUN .tl-fill { background: #16a34a; }
+    .tl-STOP { cursor: pointer; }
+    .tl-STOP .tl-fill { background: #dc2626; }
+    .tl-BREAK .tl-fill { background: #475569; }
+    .tl-NO_SIGNAL .tl-fill { background: #d97706; }
+
+    .emu-panel {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.88rem;
+    }
+
+    .emu-panel.show { display: flex; }
+
+    .emu-panel.emu-stop-active {
+      border-color: rgba(239, 68, 68, 0.75);
+      background: rgba(127, 29, 29, 0.25);
+    }
+
+    .emu-panel.emu-done {
+      border-color: rgba(34, 197, 94, 0.65);
+      background: rgba(20, 83, 45, 0.2);
+    }
+
+    .emu-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .emu-reason {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(11, 17, 32, 0.7);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+
+    .timeline-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 5px;
+    }
+
+    .cat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+
+    .cat-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .downtime-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dt-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      transition: border-color 0.2s ease;
+    }
+
+    .dt-card.highlight {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    .dt-card.emu-active {
+      border-color: #ef4444;
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.55);
+      background: rgba(127, 29, 29, 0.18);
+    }
+
+    .dt-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .dt-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 1.02rem;
+    }
+
+    .records-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .records-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .record-box {
+      background: rgba(11, 17, 32, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+    }
+
+    .record-box h4 {
+      margin: 0 0 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .record-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+    }
+
+    .ai-box {
+      background: rgba(99, 102, 241, 0.09);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+    }
+
+    .ai-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .dt-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .override-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .status-banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      margin-bottom: 14px;
+      display: none;
+    }
+
+    .status-banner.show { display: block; }
+    .status-banner.info { background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.4); color: #bae6fd; }
+    .status-banner.error { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; }
+    .status-banner.success { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+
+    .advisor-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 720px) {
+      .advisor-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .slider-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.9rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .advisor-kpis {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .summary-output {
+      margin-top: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .summary-output.show { display: flex; }
+
+    .summary-output textarea {
+      width: 100%;
+      min-height: 150px;
+      resize: vertical;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>OEE Монитор ТПА · Анализ смен и простоев</h1>
+        <p>Автозагрузка basic/S01, advanced, jury/unseen · Загрузка ZIP жюри · Роутер Gemini API</p>
+      </div>
+      <div class="toolbar">
+        <div class="control-group">
+          <label for="modelSelect">Модель Gemini</label>
+          <select id="modelSelect">
+            <option value="gemini-3.8-flash" selected>gemini-3.8-flash</option>
+            <option value="gemini-flash-latest">gemini-flash-latest</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="apiKeyInput">GEMINI API KEY</label>
+          <input id="apiKeyInput" type="password" value="" placeholder="Из GEMINI_API_KEY или введите ключ" style="width: 210px;">
+        </div>
+        <div class="control-group">
+          <label for="zipInput">Архив жюри (.zip)</label>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input id="zipInput" type="file" accept=".zip" style="display:none;">
+            <button id="uploadZipBtn" type="button" class="btn-primary">Загрузить ZIP</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="status-banner"></div>
+
+    <div class="layout">
+      <aside class="panel">
+        <div class="panel-title">
+          <span>Смены (<span id="shiftCount">0</span>)</span>
+        </div>
+        <div id="folderTabs" class="folder-tabs"></div>
+        <div id="shiftList" class="shift-list"></div>
+      </aside>
+
+      <main class="main-stack" id="mainContent">
+        <div class="panel" style="color:var(--muted);">Загрузка смен...</div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      shifts: [],
+      sources: [],
+      categories: ["поломка", "ожидание сырья", "переналадка", "плановое обслуживание", "иное"],
+      activeFolder: "ALL",
+      activeUid: null,
+      aiTelemetry: {},
+    };
+
+    const banner = document.getElementById("statusBanner");
+    const shiftCountEl = document.getElementById("shiftCount");
+    const folderTabsEl = document.getElementById("folderTabs");
+    const shiftListEl = document.getElementById("shiftList");
+    const mainContentEl = document.getElementById("mainContent");
+    const modelSelectEl = document.getElementById("modelSelect");
+    const apiKeyInputEl = document.getElementById("apiKeyInput");
+    const zipInputEl = document.getElementById("zipInput");
+    const uploadZipBtn = document.getElementById("uploadZipBtn");
+
+    function showBanner(text, type = "info") {
+      banner.textContent = text;
+      banner.className = `status-banner show ${type}`;
+    }
+
+    function hideBanner() {
+      banner.className = "status-banner";
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return "—";
+      const match = String(iso).match(/T(\d{2}:\d{2})/);
+      return match ? match[1] : iso;
+    }
+
+    function catBadgeClass(cat) {
+      const firstWord = (cat || "не определено").split(" ")[0];
+      return `badge badge-cat-${firstWord}`;
+    }
+
+    function getActiveShift() {
+      return state.shifts.find((s) => s.uid === state.activeUid) || state.shifts[0] || null;
+    }
+
+    function replaceShiftInState(updatedShift) {
+      if (!updatedShift) return;
+      const idx = state.shifts.findIndex((s) => s.uid === updatedShift.uid);
+      if (idx >= 0) {
+        state.shifts[idx] = updatedShift;
+      } else {
+        state.shifts.push(updatedShift);
+      }
+    }
+
+    async function loadShifts() {
+      const res = await fetch("/api/shifts");
+      if (!res.ok) throw new Error("Не удалось загрузить смены");
+      const data = await res.json();
+      state.shifts = data.shifts || [];
+      state.sources = data.sources || [];
+      if (data.categories) state.categories = data.categories;
+      if (!state.activeUid && state.shifts.length > 0) {
+        state.activeUid = state.shifts[0].uid;
+      }
+      renderSidebar();
+      renderMain();
+    }
+
+    function renderSidebar() {
+      const filtered = state.activeFolder === "ALL"
+        ? state.shifts
+        : state.shifts.filter((s) => s.source_folder === state.activeFolder);
+
+      shiftCountEl.textContent = String(filtered.length);
+
+      const folders = ["ALL", ...state.sources];
+      folderTabsEl.innerHTML = folders
+        .map((folder) => {
+          const label = folder === "ALL" ? "Все" : folder;
+          const active = state.activeFolder === folder ? "active" : "";
+          return `<button type="button" class="tab-btn ${active}" data-folder="${escapeHtml(folder)}">${escapeHtml(label)}</button>`;
+        })
+        .join("");
+
+      folderTabsEl.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.activeFolder = btn.dataset.folder;
+          renderSidebar();
+        });
+      });
+
+      shiftListEl.innerHTML = filtered
+        .map((s) => {
+          const isActive = s.uid === state.activeUid ? "active" : "";
+          return `
+            <button type="button" class="shift-item ${isActive}" data-uid="${escapeHtml(s.uid)}">
+              <div class="shift-item-top">
+                <span>${escapeHtml(s.shift_id)} · ${escapeHtml(s.machine_id)}</span>
+                <span style="color:var(--accent);">${s.oee_pct}%</span>
+              </div>
+              <div class="shift-item-meta">
+                <span>${escapeHtml(s.product)} · план ${s.target_good}</span>
+                <span class="badge badge-folder">${escapeHtml(s.source_folder)}</span>
+              </div>
+            </button>
+          `;
+        })
+        .join("");
+
+      shiftListEl.querySelectorAll(".shift-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stopShiftEmulator(false);
+          state.activeUid = btn.dataset.uid;
+          renderSidebar();
+          renderMain();
+        });
+      });
+    }
+
+    let emulatorRafId = null;
+
+    function stopShiftEmulator(restoreExact = true) {
+      if (emulatorRafId !== null) {
+        cancelAnimationFrame(emulatorRafId);
+        emulatorRafId = null;
+      }
+      if (restoreExact) {
+        const s = getActiveShift();
+        if (s) applyShiftValuesToDom(s, 1, null, true);
+      }
+      const btn = document.getElementById("emulateShiftBtn");
+      if (btn) btn.textContent = "Запустить эмулятор смены (x60)";
+    }
+
+    function fmtClockFromMs(ms) {
+      const d = new Date(ms);
+      // Shift timestamps have explicit +05:00 offset; format using local/offset string if needed
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function fmtClockWithOffset(baseIso, offsetMinutes) {
+      const m = String(baseIso || "").match(/T(\d{2}):(\d{2})/);
+      if (!m) return "—";
+      const totalMin = (Number(m[1]) * 60 + Number(m[2]) + Math.round(offsetMinutes)) % 1440;
+      const hh = String(Math.floor(totalMin / 60)).padStart(2, "0");
+      const mm = String(totalMin % 60).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function applyShiftValuesToDom(s, progress, simState, finished) {
+      const states = s.states || [];
+      const totalMin = states.reduce((acc, st) => acc + (st.duration_min || 0), 0) || 480;
+      const elapsedShiftMin = progress * totalMin;
+
+      let accMin = 0;
+      let elapsedRunMin = 0;
+      let elapsedStopMin = 0;
+      let currentSeg = states[states.length - 1] || null;
+
+      states.forEach((st, idx) => {
+        const dur = st.duration_min || 0;
+        const segStart = accMin;
+        const segEnd = accMin + dur;
+        accMin = segEnd;
+
+        const ratio = dur > 0 ? Math.max(0, Math.min(1, (elapsedShiftMin - segStart) / dur)) : 1;
+        const fillEl = document.getElementById(`tl-fill-${idx}`);
+        if (fillEl) {
+          fillEl.style.width = `${(ratio * 100).toFixed(2)}%`;
+        }
+
+        if (elapsedShiftMin >= segStart && elapsedShiftMin <= segEnd) {
+          currentSeg = st;
+        }
+        if (st.state === "RUN") {
+          elapsedRunMin += dur * ratio;
+        } else if (st.state === "STOP") {
+          elapsedStopMin += dur * ratio;
+        }
+      });
+
+      const totalRunMin = states
+        .filter((st) => st.state === "RUN")
+        .reduce((acc, st) => acc + (st.duration_min || 0), 0) || s.run_min || 1;
+      const runRatio = finished ? 1 : Math.max(0, Math.min(1, elapsedRunMin / totalRunMin));
+
+      const producedNow = finished ? s.produced : Math.round(s.produced * runRatio);
+      const goodNow = finished ? s.good : Math.round(s.good * runRatio);
+      const rejectedNow = finished ? s.rejected : Math.max(0, producedNow - goodNow);
+      const underNow = finished ? s.underproduction : Math.max(0, s.target_good - goodNow);
+      const runMinNow = finished ? s.run_min : Number(elapsedRunMin.toFixed(1));
+      const stopMinNow = finished ? s.confirmed_stop_min : Number(elapsedStopMin.toFixed(1));
+
+      const availNow = finished
+        ? s.availability_pct
+        : (s.planned_min > 0 ? Number(((elapsedRunMin / s.planned_min) * 100).toFixed(2)) : 0);
+      const perfNow = finished ? s.performance_pct : (producedNow > 0 ? s.performance_pct : 0);
+      const qualNow = finished
+        ? s.quality_pct
+        : (producedNow > 0 ? Number(((goodNow / producedNow) * 100).toFixed(2)) : 0);
+      const oeeNow = finished
+        ? s.oee_pct
+        : Number(((availNow / 100) * (perfNow / 100) * (qualNow / 100) * 100).toFixed(2));
+
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+
+      setText("producedCountValue", String(producedNow));
+      setText("rejectedCountValue", `(-${rejectedNow} брак)`);
+      setText("goodCountValue", String(goodNow));
+      setText("underproductionValue", `${underNow} шт.`);
+      setText("totalStopValue", `${stopMinNow} мин`);
+      setText("headerRunMin", `${runMinNow} мин`);
+      setText("headerStopMin", `${stopMinNow} мин`);
+      setText("availPctValue", `${availNow}%`);
+      setText("availSubValue", `${runMinNow} / ${s.planned_min} мин`);
+      setText("perfPctValue", `${perfNow}%`);
+      setText("qualPctValue", `${qualNow}%`);
+      setText("qualSubValue", `${goodNow} / ${producedNow} шт.`);
+      setText("oeePctValue", `${oeeNow}%`);
+
+      // Highlight active downtime card if currently in STOP
+      document.querySelectorAll(".dt-card.emu-active").forEach((el) => el.classList.remove("emu-active"));
+
+      const emuBox = document.getElementById("emulatorStatusBox");
+      if (!emuBox) return;
+      if (simState === null) {
+        emuBox.className = "emu-panel";
+        emuBox.innerHTML = "";
+        return;
+      }
+
+      const currentClock = fmtClockWithOffset(s.start, elapsedShiftMin);
+      const isStop = !finished && currentSeg && currentSeg.state === "STOP";
+      const activeDt = isStop ? (s.downtimes || []).find((d) => d.record_id === currentSeg.record_id) : null;
+
+      if (activeDt) {
+        const cardEl = document.getElementById(`dt-card-${activeDt.record_id}`);
+        if (cardEl) cardEl.classList.add("emu-active");
+      }
+
+      let reasonHtml = "";
+      if (activeDt) {
+        const msgText = (activeDt.messages || []).map((m) => `[${m.record_id}] ${m.message}`).join("; ") || "—";
+        const noteText = (activeDt.notes || []).map((n) => `[${n.record_id}] ${n.comment}`).join("; ") || "—";
+        const causeLabel = activeDt.category && activeDt.category !== "не определено"
+          ? activeDt.category
+          : "определяется по журналу";
+        reasonHtml = `
+          <div class="emu-reason">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:4px;">
+              <strong style="color:#fca5a5;">ОСТАНОВКА ${escapeHtml(activeDt.record_id)} (${activeDt.duration_min} мин)</strong>
+              <span class="${catBadgeClass(activeDt.category)}">${escapeHtml(causeLabel)}</span>
+            </div>
+            <div><strong>Контроллер:</strong> ${escapeHtml(msgText)}</div>
+            <div><strong>Мастер:</strong> ${escapeHtml(noteText)}</div>
+            ${activeDt.explanation ? `<div style="margin-top:4px;color:#c7d2fe;"><strong>ИИ:</strong> ${escapeHtml(activeDt.explanation)}</div>` : ""}
+          </div>
+        `;
+      }
+
+      const stateLabel = finished ? "ЗАВЕРШЕНО" : (currentSeg ? currentSeg.state : "RUN");
+      const stateBadgeCls = finished ? "badge-ok" : (isStop ? "badge-cat-поломка" : "badge-folder");
+      emuBox.className = `emu-panel show ${isStop ? "emu-stop-active" : ""} ${finished ? "emu-done" : ""}`;
+      emuBox.innerHTML = `
+        <div class="emu-top">
+          <div>
+            <strong>Эмулятор смены (x60):</strong>
+            время <span class="record-id">${escapeHtml(currentClock)}</span>
+            <span class="badge ${stateBadgeCls}">${escapeHtml(stateLabel)}</span>
+          </div>
+          <div>
+            Выпущено: <strong>${producedNow} / ${s.produced} шт.</strong> · Годных: <strong>${goodNow}</strong> · OEE: <strong>${oeeNow}%</strong>
+          </div>
+        </div>
+        ${reasonHtml}
+        ${finished ? `<div style="color:#86efac;font-size:0.83rem;">Эмуляция смены завершена: итоговые показатели (выпуск ${s.produced} шт., годных ${s.good} шт., простой ${s.confirmed_stop_min} мин, OEE ${s.oee_pct}%) совпадают со сменой на 100%.</div>` : ""}
+      `;
+    }
+
+    function startShiftEmulator(s) {
+      if (emulatorRafId !== null) {
+        stopShiftEmulator(true);
+        return;
+      }
+
+      const btn = document.getElementById("emulateShiftBtn");
+      if (btn) btn.textContent = "Остановить эмулятор";
+
+      const totalTimelineMin = (s.states || []).reduce((acc, st) => acc + (st.duration_min || 0), 0) || 480;
+      // Smooth x60 demo playback: 480 min at ~48 sim-min/sec = 10 seconds total
+      const durationMs = Math.max(7000, (totalTimelineMin / 48) * 1000);
+      const startTime = performance.now();
+
+      applyShiftValuesToDom(s, 0, "running", false);
+
+      function step(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(1, elapsed / durationMs);
+        const finished = progress >= 1;
+        applyShiftValuesToDom(s, progress, finished ? "done" : "running", finished);
+
+        if (!finished) {
+          emulatorRafId = requestAnimationFrame(step);
+        } else {
+          emulatorRafId = null;
+          const b = document.getElementById("emulateShiftBtn");
+          if (b) b.textContent = "Запустить эмулятор смены (x60)";
+        }
+      }
+
+      emulatorRafId = requestAnimationFrame(step);
+    }
+
+    function renderMain() {
+      stopShiftEmulator(false);
+      const s = getActiveShift();
+      if (!s) {
+        mainContentEl.innerHTML = `<div class="panel">Смены не найдены.</div>`;
+        return;
+      }
+
+      const totalTimelineMin = (s.states || []).reduce((acc, st) => acc + (st.duration_min || 0), 0) || 480;
+      const timelineHtml = (s.states || [])
+        .map((st, idx) => {
+          const pct = Math.max(1.5, ((st.duration_min || 0) / totalTimelineMin) * 100);
+          const title = `${st.record_id} · ${st.state} (${fmtTime(st.start)}–${fmtTime(st.end)}, ${st.duration_min} мин)`;
+          const label = pct > 7 ? `${st.state === "STOP" ? st.record_id : st.state}` : "";
+          return `<div class="tl-seg tl-${escapeHtml(st.state)}" style="width:${pct.toFixed(2)}%" title="${escapeHtml(title)}" data-stop-id="${st.state === "STOP" ? escapeHtml(st.record_id) : ""}"><div class="tl-fill" id="tl-fill-${idx}"></div><span class="tl-label">${escapeHtml(label)}</span></div>`;
+        })
+        .join("");
+
+      const catSummaryHtml = Object.entries(s.category_minutes || {})
+        .map(([cat, mins]) => `
+          <div class="cat-card">
+            <span class="${catBadgeClass(cat)}">${escapeHtml(cat)}</span>
+            <strong>${Number(mins).toFixed(2).replace(/\.00$/, "")} мин</strong>
+          </div>
+        `)
+        .join("");
+
+      const scopeWarning = s.scope === "observed_cycles_only" || s.unknown_min > 0
+        ? `<span class="badge badge-warn">Покрытие: ${escapeHtml(s.scope)} · потеря связи ${s.unknown_min} мин</span>`
+        : `<span class="badge badge-ok">Полное покрытие (${escapeHtml(s.scope)})</span>`;
+
+      const downtimesHtml = (s.downtimes || [])
+        .map((dt) => renderDowntimeCard(s, dt))
+        .join("");
+
+      const currentRejectPct = s.produced > 0 ? Number(((s.rejected / s.produced) * 100).toFixed(1)) : 0;
+      const defaultRawReduction = 50;
+      const defaultTargetReject = Number((currentRejectPct * 0.5).toFixed(1));
+      const rawMaterialMin = Number((s.category_minutes && s.category_minutes["ожидание сырья"]) || 0);
+
+      mainContentEl.innerHTML = `
+        <section class="panel">
+          <div class="shift-header">
+            <div>
+              <h2>
+                <span>Смена ${escapeHtml(s.shift_id)} · Станок ${escapeHtml(s.machine_id)} (${escapeHtml(s.product)})</span>
+                <span class="badge badge-folder">${escapeHtml(s.source_folder)}</span>
+                ${scopeWarning}
+              </h2>
+              <div style="color:var(--muted); font-size:0.86rem; margin-top:4px;">
+                График: ${fmtTime(s.start)}–${fmtTime(s.end)} · Плановое время: <strong>${s.planned_min} мин</strong> ·
+                Работа: <strong id="headerRunMin">${s.run_min} мин</strong> · Простой: <strong id="headerStopMin">${s.confirmed_stop_min} мин</strong>
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button type="button" class="btn-success" id="emulateShiftBtn">Запустить эмулятор смены (x60)</button>
+              <button type="button" class="btn-primary" id="analyzeAllBtn">Анализировать все остановки (ИИ)</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" style="margin-top:16px;">
+            <div class="kpi-card oee-highlight">
+              <div class="kpi-label">Итоговый OEE</div>
+              <div class="kpi-value" id="oeePctValue">${s.oee_pct}%</div>
+              <div class="kpi-sub">Теор. макс: ${s.theoretical_max} шт.</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Доступность (A)</div>
+              <div class="kpi-value" id="availPctValue">${s.availability_pct}%</div>
+              <div class="kpi-sub" id="availSubValue">${s.run_min} / ${s.planned_min} мин</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Производительность (P)</div>
+              <div class="kpi-value" id="perfPctValue">${s.performance_pct}%</div>
+              <div class="kpi-sub">Цикл ${s.ideal_cycle_s} с · ${s.active_cavities} гн.</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Качество (Q)</div>
+              <div class="kpi-value" id="qualPctValue">${s.quality_pct}%</div>
+              <div class="kpi-sub" id="qualSubValue">${s.good} / ${s.produced} шт.</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">План / Факт (годные)</div>
+              <div class="kpi-value"><span id="goodCountValue">${s.good}</span> <span style="font-size:0.9rem;color:var(--muted)">/ ${s.target_good} шт.</span></div>
+              <div class="kpi-sub">Недовыпуск: <strong id="underproductionValue" style="color:var(--amber)">${s.underproduction} шт.</strong></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Выпуск и брак</div>
+              <div class="kpi-value"><span id="producedCountValue">${s.produced}</span> <span id="rejectedCountValue" style="font-size:0.9rem;color:var(--red)">(-${s.rejected} брак)</span></div>
+              <div class="kpi-sub">Простой: <strong id="totalStopValue">${s.confirmed_stop_min} мин</strong></div>
+            </div>
+          </div>
+
+          <div style="margin-top:16px;">
+            <div style="font-size:0.82rem; color:var(--muted); margin-bottom:6px;">Таймлайн состояний смены</div>
+            <div class="timeline-bar">${timelineHtml}</div>
+            <div class="timeline-legend">
+              <span><i class="dot" style="background:#16a34a;"></i>RUN (работа)</span>
+              <span><i class="dot" style="background:#dc2626;"></i>STOP (остановка — кликните для перехода)</span>
+              <span><i class="dot" style="background:#475569;"></i>BREAK (перерыв)</span>
+              <span><i class="dot" style="background:#d97706;"></i>NO_SIGNAL (потеря связи)</span>
+            </div>
+            <div id="emulatorStatusBox" class="emu-panel"></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-title">
+            <span>Суммарные минуты простоев по категориям</span>
+            <span style="font-size:0.85rem; color:var(--muted);">Всего подтверждённого простоя: <strong>${s.confirmed_stop_min} мин</strong></span>
+          </div>
+          <div class="cat-grid">${catSummaryHtml}</div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-title">
+            <span>Остановки смены (${(s.downtimes || []).length})</span>
+          </div>
+          <div class="downtime-list">${downtimesHtml || "<div style='color:var(--muted)'>Остановок нет</div>"}</div>
+        </section>
+
+        <section class="panel" id="advisorPanel">
+          <div class="panel-title">
+            <span>Цифровой советник цеха · What-If моделирование</span>
+            <button type="button" class="btn-primary" id="generateSummaryBtn">Сформировать сводку для директора</button>
+          </div>
+
+          <div class="advisor-grid">
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="rawReductionSlider">Сократить простои по сырью на <strong id="rawReductionVal">${defaultRawReduction}%</strong></label>
+                <span style="font-size:0.78rem;color:var(--muted);">База: ${rawMaterialMin} мин</span>
+              </div>
+              <input id="rawReductionSlider" type="range" min="0" max="100" step="5" value="${defaultRawReduction}">
+              <div style="font-size:0.76rem;color:var(--muted);" id="rawSavedHint"></div>
+            </div>
+
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="rejectTargetSlider">Снизить брак до <strong id="rejectTargetVal">${defaultTargetReject}%</strong></label>
+                <span style="font-size:0.78rem;color:var(--muted);">Сейчас: ${currentRejectPct}%</span>
+              </div>
+              <input id="rejectTargetSlider" type="range" min="0" max="${Math.max(1, currentRejectPct)}" step="0.1" value="${defaultTargetReject}">
+              <div style="font-size:0.76rem;color:var(--muted);" id="rejectSavedHint"></div>
+            </div>
+          </div>
+
+          <div class="advisor-kpis">
+            <div>
+              <div style="font-size:0.78rem;color:var(--muted);">Прогнозный OEE</div>
+              <div style="font-size:1.35rem;font-weight:700;color:var(--accent);" id="forecastOeeVal">—</div>
+            </div>
+            <div>
+              <div style="font-size:0.78rem;color:var(--muted);">Дополнительные годные детали</div>
+              <div style="font-size:1.35rem;font-weight:700;color:var(--green);" id="forecastExtraGoodVal">—</div>
+            </div>
+            <div>
+              <div style="font-size:0.78rem;color:var(--muted);">Прогноз выпуска годных vs План</div>
+              <div style="font-size:1.05rem;font-weight:600;" id="forecastTotalGoodVal">—</div>
+            </div>
+          </div>
+
+          <div class="summary-output" id="directorSummaryBox">
+            <textarea id="directorSummaryText" readonly></textarea>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+              <button type="button" class="btn-success" id="copySummaryBtn">Копировать сводку</button>
+            </div>
+          </div>
+        </section>
+      `;
+
+      mainContentEl.querySelectorAll(".tl-STOP").forEach((seg) => {
+        seg.addEventListener("click", () => {
+          const rid = seg.dataset.stopId;
+          const card = document.getElementById(`dt-card-${rid}`);
+          if (card) {
+            card.scrollIntoView({ behavior: "smooth", block: "center" });
+            card.classList.add("highlight");
+            setTimeout(() => card.classList.remove("highlight"), 1600);
+          }
+        });
+      });
+
+      const emulateBtn = document.getElementById("emulateShiftBtn");
+      if (emulateBtn) {
+        emulateBtn.addEventListener("click", () => startShiftEmulator(s));
+      }
+
+      const analyzeAllBtn = document.getElementById("analyzeAllBtn");
+      if (analyzeAllBtn) {
+        analyzeAllBtn.addEventListener("click", () => analyzeAllDowntimes(s));
+      }
+
+      (s.downtimes || []).forEach((dt) => {
+        const analyzeBtn = document.getElementById(`analyze-btn-${dt.record_id}`);
+        if (analyzeBtn) {
+          analyzeBtn.addEventListener("click", () => analyzeSingleDowntime(s, dt));
+        }
+
+        const saveBtn = document.getElementById(`save-cat-btn-${dt.record_id}`);
+        const selectEl = document.getElementById(`cat-select-${dt.record_id}`);
+        if (saveBtn && selectEl) {
+          saveBtn.addEventListener("click", () => updateCategory(s, dt.record_id, selectEl.value));
+        }
+      });
+
+      const rawSlider = document.getElementById("rawReductionSlider");
+      const rejectSlider = document.getElementById("rejectTargetSlider");
+      if (rawSlider && rejectSlider) {
+        const refreshAdvisor = () => updateWhatIfAdvisor(s);
+        rawSlider.addEventListener("input", refreshAdvisor);
+        rejectSlider.addEventListener("input", refreshAdvisor);
+        updateWhatIfAdvisor(s);
+      }
+
+      const genSummaryBtn = document.getElementById("generateSummaryBtn");
+      if (genSummaryBtn) {
+        genSummaryBtn.addEventListener("click", () => {
+          const report = buildDirectorSummary(s);
+          const box = document.getElementById("directorSummaryBox");
+          const area = document.getElementById("directorSummaryText");
+          if (box && area) {
+            area.value = report;
+            box.classList.add("show");
+          }
+        });
+      }
+
+      const copyBtn = document.getElementById("copySummaryBtn");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", async () => {
+          const area = document.getElementById("directorSummaryText");
+          if (!area) return;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(area.value);
+            } else {
+              area.select();
+              document.execCommand("copy");
+            }
+            copyBtn.textContent = "Скопировано!";
+            setTimeout(() => {
+              copyBtn.textContent = "Копировать сводку";
+            }, 1500);
+          } catch {
+            area.select();
+            document.execCommand("copy");
+          }
+        });
+      }
+    }
+
+    function computeWhatIf(s, rawReductionPct, targetRejectPct) {
+      const rawMin = Number((s.category_minutes && s.category_minutes["ожидание сырья"]) || 0);
+      const savedStopMin = rawMin * (rawReductionPct / 100);
+      const newRunMin = s.run_min + savedStopMin;
+      const newAvail = s.planned_min > 0 ? newRunMin / s.planned_min : 0;
+      const prodRatePerMin = s.run_min > 0 ? s.produced / s.run_min : 0;
+      const newProduced = Math.round(s.produced + savedStopMin * prodRatePerMin);
+      const newQuality = Math.max(0, Math.min(1, 1 - targetRejectPct / 100));
+      const newGood = Math.round(newProduced * newQuality);
+      const extraGood = Math.max(0, newGood - s.good);
+      const perf = (s.performance_pct || 0) / 100;
+      const newOeePct = Number((newAvail * perf * newQuality * 100).toFixed(2));
+      const deltaOeePct = Number((newOeePct - s.oee_pct).toFixed(2));
+      return {
+        rawMin,
+        savedStopMin: Number(savedStopMin.toFixed(1)),
+        newProduced,
+        newGood,
+        extraGood,
+        newOeePct,
+        deltaOeePct,
+      };
+    }
+
+    function updateWhatIfAdvisor(s) {
+      const rawSlider = document.getElementById("rawReductionSlider");
+      const rejectSlider = document.getElementById("rejectTargetSlider");
+      if (!rawSlider || !rejectSlider) return;
+
+      const x = Number(rawSlider.value);
+      const y = Number(rejectSlider.value);
+      const res = computeWhatIf(s, x, y);
+
+      document.getElementById("rawReductionVal").textContent = `${x}%`;
+      document.getElementById("rejectTargetVal").textContent = `${y.toFixed(1)}%`;
+      document.getElementById("rawSavedHint").textContent = res.rawMin > 0
+        ? `Высвободит +${res.savedStopMin} мин работы станка`
+        : "Категория «ожидание сырья» сейчас 0 мин — проанализируйте или выберите категорию остановки";
+      document.getElementById("rejectSavedHint").textContent = `Ожидаемый брак: ~${Math.max(0, res.newProduced - res.newGood)} шт. вместо ${s.rejected} шт.`;
+
+      const signOee = res.deltaOeePct >= 0 ? "+" : "";
+      document.getElementById("forecastOeeVal").textContent = `${res.newOeePct}% (${signOee}${res.deltaOeePct}%)`;
+      document.getElementById("forecastExtraGoodVal").textContent = `+${res.extraGood} шт.`;
+      document.getElementById("forecastTotalGoodVal").textContent = `${res.newGood} / ${s.target_good} шт.`;
+    }
+
+    function buildDirectorSummary(s) {
+      const rawSlider = document.getElementById("rawReductionSlider");
+      const rejectSlider = document.getElementById("rejectTargetSlider");
+      const x = rawSlider ? Number(rawSlider.value) : 50;
+      const y = rejectSlider ? Number(rejectSlider.value) : 0;
+      const wf = computeWhatIf(s, x, y);
+
+      const dtLines = (s.downtimes || []).map((dt) => {
+        const msgIds = (dt.messages || []).map((m) => m.record_id).filter(Boolean).join(", ") || "нет";
+        const noteIds = (dt.notes || []).map((n) => n.record_id).filter(Boolean).join(", ") || "нет";
+        const detail = dt.explanation || (dt.notes || []).map((n) => n.comment).join(" ") || "без пояснения";
+        return `• ${dt.record_id} (${fmtTime(dt.start)}–${fmtTime(dt.end)}, ${dt.duration_min} мин) — категория «${dt.category}» [messages: ${msgIds}; notes: ${noteIds}]: ${detail}`;
+      });
+
+      return [
+        `СВОДКА ПО СМЕНЕ ${s.shift_id} (${s.machine_id}, изделие «${s.product}», источник: ${s.source_folder})`,
+        `План / Факт (годные): ${s.good} / ${s.target_good} шт. (недовыпуск: ${s.underproduction} шт., брак: ${s.rejected} из ${s.produced} шт.).`,
+        `OEE: ${s.oee_pct}% (Доступность ${s.availability_pct}% · Производительность ${s.performance_pct}% · Качество ${s.quality_pct}%).`,
+        `Время: плановое ${s.planned_min} мин, работа ${s.run_min} мин, подтверждённый простой ${s.confirmed_stop_min} мин.`,
+        `Остановки:`,
+        ...(dtLines.length ? dtLines : ["• Остановок не зафиксировано."]),
+        `Потенциал (What-If: сырьё -${x}%, брак до ${y.toFixed(1)}%): прогноз OEE ${wf.newOeePct}% (+${wf.deltaOeePct}%), дополнительно +${wf.extraGood} годных деталей (итого ${wf.newGood} шт.).`,
+      ].join("\n");
+    }
+
+    function renderDowntimeCard(shift, dt) {
+      const msgsHtml = (dt.messages || []).length
+        ? dt.messages.map((m) => `<div><span class="record-id">${escapeHtml(m.record_id)}</span>${escapeHtml(m.message)} <span style="color:var(--muted);font-size:0.78rem;">(${fmtTime(m.time)})</span></div>`).join("")
+        : `<div style="color:var(--muted);">Сообщений контроллера нет</div>`;
+
+      const notesHtml = (dt.notes || []).length
+        ? dt.notes.map((n) => `<div><span class="record-id">${escapeHtml(n.record_id)}</span>${escapeHtml(n.comment)} <span style="color:var(--muted);font-size:0.78rem;">(${fmtTime(n.start)}–${fmtTime(n.end)})</span></div>`).join("")
+        : `<div style="color:var(--muted);">Заметок мастера нет</div>`;
+
+      const telemetry = state.aiTelemetry[`${shift.uid}::${dt.record_id}`];
+      const hasErrors = telemetry && (telemetry.attempts || []).some((a) => a.status !== "success");
+      const telemetryHtml = telemetry
+        ? `<div class="ai-meta">
+             <span>Выбрана: <strong>${escapeHtml(telemetry.selected_model)}</strong></span>
+             <span>Сработала: <strong>${escapeHtml(telemetry.model_used)} (${escapeHtml(telemetry.model_id_used || "")})</strong></span>
+             <span>Источник: <strong>${telemetry.source === "llm" ? "Gemini API" : "Локальный классификатор"}</strong></span>
+             ${telemetry.attempts && (telemetry.attempts.length > 1 || hasErrors) ? `<span>Переключения: ${telemetry.attempts.map((a) => `${escapeHtml(a.model)}(${escapeHtml(a.status === "success" ? "ok" : (a.reason || a.status))})`).join(" → ")}</span>` : ""}
+           </div>`
+        : "";
+
+      const explanationHtml = dt.explanation
+        ? `<div class="ai-box">
+             <div><strong>Объяснение ИИ / аналитика:</strong> ${escapeHtml(dt.explanation)}</div>
+             ${telemetryHtml}
+           </div>`
+        : "";
+
+      const optionsHtml = state.categories
+        .map((cat) => `<option value="${escapeHtml(cat)}" ${dt.category === cat ? "selected" : ""}>${escapeHtml(cat)}</option>`)
+        .join("");
+
+      const manualTag = dt.manual_override ? `<span class="badge badge-ok">Подтверждено мастером</span>` : "";
+
+      return `
+        <article class="dt-card" id="dt-card-${escapeHtml(dt.record_id)}">
+          <div class="dt-head">
+            <div class="dt-title">
+              <span class="record-id">${escapeHtml(dt.record_id)}</span>
+              <span>${fmtTime(dt.start)}–${fmtTime(dt.end)}</span>
+              <span style="color:var(--accent);">${dt.duration_min} мин</span>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <span class="${catBadgeClass(dt.category)}">${escapeHtml(dt.category)}</span>
+              ${manualTag}
+            </div>
+          </div>
+
+          <div class="records-grid">
+            <div class="record-box">
+              <h4>Сообщение станка (messages.csv)</h4>
+              ${msgsHtml}
+            </div>
+            <div class="record-box">
+              <h4>Заметка мастера (notes.csv)</h4>
+              ${notesHtml}
+            </div>
+          </div>
+
+          ${explanationHtml}
+
+          <div class="dt-actions">
+            <button type="button" class="btn-primary" id="analyze-btn-${escapeHtml(dt.record_id)}">Анализировать с ИИ</button>
+            <div class="override-controls">
+              <label for="cat-select-${escapeHtml(dt.record_id)}" style="font-size:0.82rem;color:var(--muted);">Категория мастера:</label>
+              <select id="cat-select-${escapeHtml(dt.record_id)}">
+                ${dt.category === "не определено" ? `<option value="не определено" selected disabled>не определено</option>` : ""}
+                ${optionsHtml}
+              </select>
+              <button type="button" class="btn-success" id="save-cat-btn-${escapeHtml(dt.record_id)}">Сохранить категорию</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    async function analyzeSingleDowntime(shift, dt, silent = false) {
+      const btn = document.getElementById(`analyze-btn-${dt.record_id}`);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Анализ...";
+      }
+      try {
+        const res = await fetch("/api/analyze-downtime", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            record_id: dt.record_id,
+            start: dt.start,
+            end: dt.end,
+            duration_min: dt.duration_min,
+            messages: dt.messages || [],
+            notes: dt.notes || [],
+            model: modelSelectEl.value,
+            shift_id: shift.shift_id,
+            uid: shift.uid,
+            auto_apply: true,
+            api_key: apiKeyInputEl.value.trim() || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Ошибка анализа");
+
+        state.aiTelemetry[`${shift.uid}::${dt.record_id}`] = data;
+        if (data.shift) {
+          replaceShiftInState(data.shift);
+        }
+        if (!silent) {
+          const via = data.source === "llm"
+            ? `Gemini API (${data.model_used} → ${data.model_id_used})`
+            : "локальный классификатор";
+          showBanner(`Остановка ${dt.record_id}: категория «${data.category}» (${via}).`, "success");
+          renderSidebar();
+          renderMain();
+        }
+      } catch (err) {
+        showBanner(`Ошибка при анализе ${dt.record_id}: ${err.message}`, "error");
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Анализировать с ИИ";
+        }
+      }
+    }
+
+    async function analyzeAllDowntimes(shift) {
+      const allBtn = document.getElementById("analyzeAllBtn");
+      if (allBtn) {
+        allBtn.disabled = true;
+        allBtn.textContent = "Анализ смены...";
+      }
+      showBanner(`Анализируем ${(shift.downtimes || []).length} остановок смены ${shift.shift_id}...`, "info");
+      for (const dt of shift.downtimes || []) {
+        const freshShift = getActiveShift() || shift;
+        await analyzeSingleDowntime(freshShift, dt, true);
+      }
+      renderSidebar();
+      renderMain();
+      showBanner(`Анализ смены ${shift.shift_id} завершён.`, "success");
+    }
+
+    async function updateCategory(shift, recordId, category) {
+      if (category === "не определено") {
+        showBanner("Выберите одну из рабочих категорий.", "error");
+        return;
+      }
+      try {
+        const res = await fetch("/api/update-category", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            shift_id: shift.uid,
+            record_id: recordId,
+            category,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Ошибка сохранения категории");
+        if (data.shift) {
+          replaceShiftInState(data.shift);
+        }
+        renderSidebar();
+        renderMain();
+        showBanner(
+          `Категория ${recordId} изменена на «${category}». Простой: ${data.confirmed_stop_min} мин, OEE: ${data.oee_pct}%.`,
+          "success"
+        );
+      } catch (err) {
+        showBanner(`Ошибка обновления категории: ${err.message}`, "error");
+      }
+    }
+
+    uploadZipBtn.addEventListener("click", () => zipInputEl.click());
+
+    zipInputEl.addEventListener("change", async () => {
+      const file = zipInputEl.files[0];
+      if (!file) return;
+      uploadZipBtn.disabled = true;
+      uploadZipBtn.textContent = "Загрузка...";
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/upload-zip", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Ошибка загрузки ZIP");
+
+        state.shifts = data.shifts || [];
+        state.sources = [...new Set(state.shifts.map((s) => s.source_folder))];
+        if (data.loaded_uids && data.loaded_uids.length > 0) {
+          state.activeUid = data.loaded_uids[0];
+        }
+        state.activeFolder = "ALL";
+        renderSidebar();
+        renderMain();
+        showBanner(`Архив «${data.filename}» загружен: добавлено смен — ${data.loaded_count}.`, "success");
+      } catch (err) {
+        showBanner(`Ошибка загрузки ZIP: ${err.message}`, "error");
+      } finally {
+        zipInputEl.value = "";
+        uploadZipBtn.disabled = false;
+        uploadZipBtn.textContent = "Загрузить ZIP";
+      }
+    });
+
+    loadShifts().catch((err) => {
+      showBanner(err.message, "error");
+    });
+  </script>
+</body>
+</html>

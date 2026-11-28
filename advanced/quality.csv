@@ -1,0 +1,10 @@
+﻿machine_id,shift_id,scope,produced,rejected
+TPA-02,S02,whole_shift,3592,57
+TPA-01,S03,whole_shift,1480,33
+TPA-02,S04,whole_shift,3840,108
+TPA-01,S05,whole_shift,1418,48
+TPA-02,S06,whole_shift,3828,153
+TPA-01,S07,whole_shift,1452,15
+TPA-02,S08,whole_shift,3708,59
+TPA-01,S09,whole_shift,1470,32
+TPA-02,S10,observed_cycles_only,2836,79
