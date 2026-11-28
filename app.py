@@ -36,7 +36,7 @@ def _ipv4_getaddrinfo(
     return _orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
 
 
-socket.getaddrinfo = _ipv4_getaddrinfo
+# socket.getaddrinfo = _ipv4_getaddrinfo
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOADS_DIR = BASE_DIR / "uploads"
@@ -57,8 +57,10 @@ VALID_CATEGORIES: list[str] = [
 ALL_CATEGORIES: list[str] = [*VALID_CATEGORIES, "не определено"]
 
 MODEL_ROUTER_ORDER: list[str] = [
-    "gemini-3.8-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
     "gemini-flash-latest",
+    "gemini-3.8-flash",
 ]
 
 KEYWORD_RULES: list[tuple[str, tuple[str, ...]]] = [
@@ -240,7 +242,7 @@ def find_shift(identifier: str) -> dict[str, Any] | None:
 
 
 def normalize_model_name(raw_model: str) -> str:
-    key = (raw_model or "gemini-3.8-flash").strip().lower()
+    key = (raw_model or "gemini-2.5-flash").strip().lower()
     if key not in MODEL_ROUTER_ORDER:
         raise ApiError(
             400,
@@ -468,7 +470,7 @@ def _post_gemini_endpoint(url: str, body: bytes, api_key: str) -> dict[str, Any]
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=40, context=create_ssl_context()) as resp:
+        with urllib.request.urlopen(req, timeout=15, context=create_ssl_context()) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
         err_body = err.read().decode("utf-8", errors="replace")
@@ -514,7 +516,7 @@ def call_gemini_rest(model_id: str, prompt: str, api_key: str) -> dict[str, Any]
 
 
 def run_model_router(payload: dict[str, Any]) -> dict[str, Any]:
-    selected = normalize_model_name(str(payload.get("model") or "gemini-3.8-flash"))
+    selected = normalize_model_name(str(payload.get("model") or "gemini-2.5-flash"))
     chain = build_model_chain(selected)
     api_key = _resolve_gemini_api_key(payload.get("api_key"))
     prompt = build_llm_prompt(payload)
