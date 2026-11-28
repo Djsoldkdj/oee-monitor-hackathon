@@ -57,8 +57,9 @@ VALID_CATEGORIES: list[str] = [
 ALL_CATEGORIES: list[str] = [*VALID_CATEGORIES, "не определено"]
 
 MODEL_ROUTER_ORDER: list[str] = [
-    "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-flash-lite-latest",
     "gemini-flash-latest",
 ]
 
@@ -487,7 +488,6 @@ def call_gemini_rest(model_id: str, prompt: str, api_key: str) -> dict[str, Any]
             ],
             "generationConfig": {
                 "temperature": 0.2,
-                "thinkingConfig": {"thinkingBudget": 0},
                 "responseMimeType": "application/json",
                 "responseSchema": DOWNTIME_RESPONSE_SCHEMA,
             },
