@@ -429,7 +429,7 @@
 
     .cat-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 10px;
     }
 
@@ -441,6 +441,12 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
+    }
+
+    .cat-card strong {
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .downtime-list {
@@ -747,7 +753,7 @@
         <div class="control-group">
           <label for="modelSelect">Модель Gemini</label>
           <select id="modelSelect">
-            <option value="gemini-3.8-flash" selected>gemini-3.8-flash</option>
+            <option value="gemini-3.8-flash" selected>Gemini Flash (Auto-Router)</option>
             <option value="gemini-flash-latest">gemini-flash-latest</option>
           </select>
         </div>
