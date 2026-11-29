@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import ssl
 import threading
 import urllib.error
@@ -40,6 +41,7 @@ def _ipv4_getaddrinfo(
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOADS_DIR = BASE_DIR / "uploads"
+DB_PATH = BASE_DIR / "oee_data.db"
 
 DEFAULT_SOURCES: list[tuple[Path, str]] = [
     (BASE_DIR / "basic" / "S01", "basic/S01"),
@@ -202,8 +204,92 @@ def build_shift_entry(folder: Path, shift_row: dict[str, str], source_folder: st
     return recalculate_shift_metrics(entry)
 
 
+def _db_connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    conn = _db_connect()
+    try:
+        with conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS shifts (
+                    uid TEXT PRIMARY KEY,
+                    shift_id TEXT NOT NULL,
+                    source_folder TEXT NOT NULL,
+                    sort_order INTEGER NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+    finally:
+        conn.close()
+
+
+def save_shift_to_db(shift: dict[str, Any]) -> None:
+    """Persists a shift (including downtime categories, explanations, and overrides) to SQLite."""
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    payload_json = json.dumps(shift, ensure_ascii=False)
+    conn = _db_connect()
+    try:
+        with conn:
+            row = conn.execute(
+                "SELECT sort_order FROM shifts WHERE uid = ?",
+                (shift["uid"],),
+            ).fetchone()
+            if row is not None:
+                sort_order = int(row["sort_order"])
+            else:
+                max_row = conn.execute("SELECT COALESCE(MAX(sort_order), -1) AS m FROM shifts").fetchone()
+                sort_order = int(max_row["m"]) + 1
+
+            conn.execute(
+                """
+                INSERT INTO shifts (uid, shift_id, source_folder, sort_order, payload_json, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(uid) DO UPDATE SET
+                    shift_id = excluded.shift_id,
+                    source_folder = excluded.source_folder,
+                    payload_json = excluded.payload_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    shift["uid"],
+                    shift["shift_id"],
+                    shift["source_folder"],
+                    sort_order,
+                    payload_json,
+                    now_iso,
+                ),
+            )
+    finally:
+        conn.close()
+
+
+def load_all_shifts_from_db() -> list[dict[str, Any]]:
+    """Loads all persisted shifts from SQLite ordered by insertion order."""
+    conn = _db_connect()
+    try:
+        rows = conn.execute(
+            "SELECT payload_json FROM shifts ORDER BY sort_order ASC, uid ASC"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    loaded: list[dict[str, Any]] = []
+    for row in rows:
+        entry = json.loads(row["payload_json"])
+        recalculate_shift_metrics(entry)
+        loaded.append(entry)
+    return loaded
+
+
 def load_shifts_from_directory(base_dir: Path, source_label: str) -> list[dict[str, Any]]:
-    """Recursively finds shifts.csv inside base_dir and loads all shifts into SHIFTS_STORE."""
+    """Recursively finds shifts.csv inside base_dir, loads into SHIFTS_STORE, and persists to SQLite."""
     if not base_dir.exists():
         return []
 
@@ -220,15 +306,22 @@ def load_shifts_from_directory(base_dir: Path, source_label: str) -> list[dict[s
             for row in read_csv(shifts_csv):
                 entry = build_shift_entry(folder, row, effective_label)
                 SHIFTS_STORE[entry["uid"]] = entry
+                save_shift_to_db(entry)
                 loaded.append(entry)
     return loaded
 
 
 def initialize_store() -> None:
     with STORE_LOCK:
+        init_db()
         SHIFTS_STORE.clear()
-        for folder, label in DEFAULT_SOURCES:
-            load_shifts_from_directory(folder, label)
+        persisted = load_all_shifts_from_db()
+        if persisted:
+            for entry in persisted:
+                SHIFTS_STORE[entry["uid"]] = entry
+        else:
+            for folder, label in DEFAULT_SOURCES:
+                load_shifts_from_directory(folder, label)
 
 
 def find_shift(identifier: str) -> dict[str, Any] | None:
@@ -595,7 +688,9 @@ def apply_downtime_update(
         target["explanation"] = explanation
     if manual:
         target["manual_override"] = True
-    return recalculate_shift_metrics(shift)
+    updated = recalculate_shift_metrics(shift)
+    save_shift_to_db(updated)
+    return updated
 
 
 def parse_multipart_file(content_type: str, body: bytes) -> tuple[str, bytes]:

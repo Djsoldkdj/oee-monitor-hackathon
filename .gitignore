@@ -8,3 +8,4 @@ KDR_OEE_Hackathon.pdf
 jury/shift_answers.csv
 jury/stop_answers.csv
 .DS_Store
+*.db

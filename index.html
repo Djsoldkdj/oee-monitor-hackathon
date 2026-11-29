@@ -644,6 +644,89 @@
       font-size: 0.82rem;
       line-height: 1.45;
     }
+
+    .role-switch {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .role-btn {
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+    }
+
+    .role-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--text);
+    }
+
+    .loss-summary {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.88rem;
+    }
+
+    .loss-summary-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .loss-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.78rem;
+    }
+
+    .loss-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .loss-pill.main-loss {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      font-weight: 600;
+    }
+
+    .ai-details {
+      margin-top: 8px;
+      border-top: 1px dashed rgba(99, 102, 241, 0.28);
+      padding-top: 6px;
+    }
+
+    .ai-details summary {
+      cursor: pointer;
+      font-size: 0.78rem;
+      color: var(--muted);
+      user-select: none;
+    }
+
+    .ai-details summary:hover {
+      color: var(--accent);
+    }
   </style>
 </head>
 <body>
@@ -655,6 +738,13 @@
       </div>
       <div class="toolbar">
         <div class="control-group">
+          <label>Режим</label>
+          <div class="role-switch" id="roleSwitch" role="group" aria-label="Режим работы">
+            <button type="button" class="role-btn" data-role="operator">Оператор</button>
+            <button type="button" class="role-btn active" data-role="technologist">Технолог</button>
+          </div>
+        </div>
+        <div class="control-group">
           <label for="modelSelect">Модель Gemini</label>
           <select id="modelSelect">
             <option value="gemini-3.8-flash" selected>gemini-3.8-flash</option>
@@ -665,7 +755,7 @@
           <label for="apiKeyInput">GEMINI API KEY</label>
           <input id="apiKeyInput" type="password" value="" placeholder="Из GEMINI_API_KEY или введите ключ" style="width: 210px;">
         </div>
-        <div class="control-group">
+        <div class="control-group" id="zipUploadGroup">
           <label for="zipInput">Архив жюри (.zip)</label>
           <div style="display:flex; gap:6px; align-items:center;">
             <input id="zipInput" type="file" accept=".zip" style="display:none;">
@@ -700,6 +790,7 @@
       activeFolder: "ALL",
       activeUid: null,
       aiTelemetry: {},
+      role: localStorage.getItem("oee_role") || "technologist",
     };
 
     const banner = document.getElementById("statusBanner");
@@ -711,6 +802,43 @@
     const apiKeyInputEl = document.getElementById("apiKeyInput");
     const zipInputEl = document.getElementById("zipInput");
     const uploadZipBtn = document.getElementById("uploadZipBtn");
+    const zipUploadGroup = document.getElementById("zipUploadGroup");
+    const roleSwitchEl = document.getElementById("roleSwitch");
+
+    function applyRoleMode(role) {
+      state.role = role === "operator" ? "operator" : "technologist";
+      try {
+        localStorage.setItem("oee_role", state.role);
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
+      if (roleSwitchEl) {
+        roleSwitchEl.querySelectorAll(".role-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.role === state.role);
+        });
+      }
+      const isOperator = state.role === "operator";
+      if (zipUploadGroup) {
+        zipUploadGroup.style.display = isOperator ? "none" : "flex";
+      }
+      if (uploadZipBtn) uploadZipBtn.disabled = isOperator;
+      if (zipInputEl) zipInputEl.disabled = isOperator;
+    }
+
+    if (roleSwitchEl) {
+      roleSwitchEl.querySelectorAll(".role-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          applyRoleMode(btn.dataset.role);
+          showBanner(
+            state.role === "operator"
+              ? "Режим «Оператор»: загрузка ZIP-архивов скрыта, доступны просмотр, верификация категорий и выгрузка отчёта."
+              : "Режим «Технолог»: доступна загрузка новых ZIP-архивов со сменами.",
+            "info"
+          );
+        });
+      });
+    }
+    applyRoleMode(state.role);
 
     function showBanner(text, type = "info") {
       banner.textContent = text;
@@ -1073,6 +1201,7 @@
               </div>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button type="button" id="exportCsvBtn">Скачать отчёт (CSV)</button>
               <button type="button" class="btn-success" id="emulateShiftBtn">Запустить эмулятор смены (x60)</button>
               <button type="button" class="btn-primary" id="analyzeAllBtn">Анализировать все остановки (ИИ)</button>
             </div>
@@ -1110,6 +1239,8 @@
               <div class="kpi-sub">Простой: <strong id="totalStopValue">${s.confirmed_stop_min} мин</strong></div>
             </div>
           </div>
+
+          ${renderLossSummaryHtml(s)}
 
           <div style="margin-top:16px;">
             <div style="font-size:0.82rem; color:var(--muted); margin-bottom:6px;">Таймлайн состояний смены</div>
@@ -1200,6 +1331,11 @@
           }
         });
       });
+
+      const exportCsvBtn = document.getElementById("exportCsvBtn");
+      if (exportCsvBtn) {
+        exportCsvBtn.addEventListener("click", () => exportShiftCsv(s));
+      }
 
       const emulateBtn = document.getElementById("emulateShiftBtn");
       if (emulateBtn) {
@@ -1341,6 +1477,126 @@
       ].join("\n");
     }
 
+    function renderLossSummaryHtml(s) {
+      const factors = [
+        {
+          key: "availability",
+          label: "Доступность (Availability)",
+          shortLabel: "Доступность",
+          pct: Number(s.availability_pct || 0),
+          loss: Number((100 - Number(s.availability_pct || 0)).toFixed(2)),
+        },
+        {
+          key: "performance",
+          label: "Производительность (Performance)",
+          shortLabel: "Производительность",
+          pct: Number(s.performance_pct || 0),
+          loss: Number((100 - Number(s.performance_pct || 0)).toFixed(2)),
+        },
+        {
+          key: "quality",
+          label: "Качество (Quality)",
+          shortLabel: "Качество",
+          pct: Number(s.quality_pct || 0),
+          loss: Number((100 - Number(s.quality_pct || 0)).toFixed(2)),
+        },
+      ];
+
+      const worst = factors.reduce((best, cur) => (cur.loss > best.loss ? cur : best), factors[0]);
+
+      let detailText = "";
+      if (worst.loss <= 0) {
+        detailText = "Потерь по ключевым факторам OEE в этой смене не зафиксировано — оборудование отработало на 100% планового потенциала.";
+      } else if (worst.key === "availability") {
+        const catEntries = Object.entries(s.category_minutes || {})
+          .filter(([cat, mins]) => cat !== "не определено" && Number(mins) > 0)
+          .sort((a, b) => Number(b[1]) - Number(a[1]));
+        const topCatInfo = catEntries.length
+          ? ` (главная причина: «${catEntries[0][0]}» — ${Number(catEntries[0][1]).toFixed(1).replace(/\.0$/, "")} мин)`
+          : "";
+        const signalHint = Number(s.unknown_min || 0) > Number(s.confirmed_stop_min || 0)
+          ? ` Зафиксирована потеря связи ${s.unknown_min} мин — проверьте стабильность сбора сигналов и устраните простой ${s.confirmed_stop_min} мин.`
+          : ` Подтверждённые простои составили ${s.confirmed_stop_min} мин${topCatInfo}. Сфокусируйтесь на сокращении внеплановых остановок и ускорении реакции на простои.`;
+        detailText = `Главный драйвер потерь OEE — ${worst.label} (${worst.pct}%, потери −${worst.loss} п.п.).${signalHint}`;
+      } else if (worst.key === "performance") {
+        detailText = `Главный драйвер потерь OEE — ${worst.label} (${worst.pct}%, потери −${worst.loss} п.п.). При идеальном цикле ${s.ideal_cycle_s} с (${s.active_cavities} гн.) фактический темп ниже норматива — сфокусируйтесь на устранении замедленных циклов и микроостановок.`;
+      } else {
+        detailText = `Главный драйвер потерь OEE — ${worst.label} (${worst.pct}%, потери −${worst.loss} п.п.). Брак составил ${s.rejected} из ${s.produced} шт. — сфокусируйтесь на контроле режимов литья, состоянии формы и качестве сырья.`;
+      }
+
+      const pillsHtml = factors
+        .map((f) => {
+          const cls = f.key === worst.key && worst.loss > 0 ? "loss-pill main-loss" : "loss-pill";
+          return `<span class="${cls}">${escapeHtml(f.shortLabel)}: −${f.loss}%</span>`;
+        })
+        .join("");
+
+      return `
+        <div class="loss-summary">
+          <div class="loss-summary-head">
+            <strong>Автоматическая сводка потерь OEE</strong>
+            <div class="loss-pills">${pillsHtml}</div>
+          </div>
+          <div>${escapeHtml(detailText)}</div>
+        </div>
+      `;
+    }
+
+    function csvEscapeCell(val) {
+      const str = String(val ?? "");
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+
+    function exportShiftCsv(s) {
+      const headers = [
+        "ID остановки",
+        "Время начала",
+        "Время окончания",
+        "Длительность (мин)",
+        "Итоговая категория",
+        "Подтверждено мастером",
+        "Сообщение контроллера",
+        "Заметка мастера",
+        "Обоснование ИИ",
+      ];
+
+      const rows = (s.downtimes || []).map((dt) => {
+        const msgText = (dt.messages || [])
+          .map((m) => (m.record_id ? `[${m.record_id}] ${m.message}` : m.message))
+          .filter(Boolean)
+          .join(" | ");
+        const noteText = (dt.notes || [])
+          .map((n) => (n.record_id ? `[${n.record_id}] ${n.comment}` : n.comment))
+          .filter(Boolean)
+          .join(" | ");
+        return [
+          dt.record_id || "",
+          dt.start || "",
+          dt.end || "",
+          dt.duration_min ?? "",
+          dt.category || "",
+          dt.manual_override ? "Да" : "Нет",
+          msgText,
+          noteText,
+          dt.explanation || "",
+        ].map(csvEscapeCell).join(",");
+      });
+
+      const csvContent = "\ufeff" + [headers.map(csvEscapeCell).join(","), ...rows].join("\r\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const safeShift = String(s.shift_id || "shift").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const safeMachine = String(s.machine_id || "machine").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      link.href = url;
+      link.download = `oee_report_${safeShift}_${safeMachine}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showBanner(`Отчёт по смене ${s.shift_id} выгружен в CSV (UTF-8 с BOM).`, "success");
+    }
+
     function renderDowntimeCard(shift, dt) {
       const msgsHtml = (dt.messages || []).length
         ? dt.messages.map((m) => `<div><span class="record-id">${escapeHtml(m.record_id)}</span>${escapeHtml(m.message)} <span style="color:var(--muted);font-size:0.78rem;">(${fmtTime(m.time)})</span></div>`).join("")
@@ -1353,12 +1609,15 @@
       const telemetry = state.aiTelemetry[`${shift.uid}::${dt.record_id}`];
       const hasErrors = telemetry && (telemetry.attempts || []).some((a) => a.status !== "success");
       const telemetryHtml = telemetry
-        ? `<div class="ai-meta">
-             <span>Выбрана: <strong>${escapeHtml(telemetry.selected_model)}</strong></span>
-             <span>Сработала: <strong>${escapeHtml(telemetry.model_used)} (${escapeHtml(telemetry.model_id_used || "")})</strong></span>
-             <span>Источник: <strong>${telemetry.source === "llm" ? "Gemini API" : "Локальный классификатор"}</strong></span>
-             ${telemetry.attempts && (telemetry.attempts.length > 1 || hasErrors) ? `<span>Переключения: ${telemetry.attempts.map((a) => `${escapeHtml(a.model)}(${escapeHtml(a.status === "success" ? "ok" : (a.reason || a.status))})`).join(" → ")}</span>` : ""}
-           </div>`
+        ? `<details class="ai-details">
+             <summary>Технические детали ИИ</summary>
+             <div class="ai-meta">
+               <span>Выбрана: <strong>${escapeHtml(telemetry.selected_model)}</strong></span>
+               <span>Сработала: <strong>${escapeHtml(telemetry.model_used)} (${escapeHtml(telemetry.model_id_used || "")})</strong></span>
+               <span>Источник: <strong>${telemetry.source === "llm" ? "Gemini API" : "Локальный классификатор"}</strong></span>
+               ${telemetry.attempts && (telemetry.attempts.length > 1 || hasErrors) ? `<span>Переключения: ${telemetry.attempts.map((a) => `${escapeHtml(a.model)}(${escapeHtml(a.status === "success" ? "ok" : (a.reason || a.status))})`).join(" → ")}</span>` : ""}
+             </div>
+           </details>`
         : "";
 
       const explanationHtml = dt.explanation
