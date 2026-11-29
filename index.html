@@ -451,6 +451,11 @@
       width: 100%;
     }
 
+    .cat-card .badge {
+      font-size: 0.72rem;
+      padding: 2px 7px;
+    }
+
     .cat-card strong {
       white-space: nowrap;
       flex-shrink: 0;
@@ -682,12 +687,16 @@
 
     .dt-actions {
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
       gap: 10px;
-      align-items: center;
-      justify-content: space-between;
+      align-items: flex-start;
       padding-top: 10px;
       border-top: 1px solid var(--border);
+    }
+
+    .dt-actions > button {
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .override-controls {
@@ -1307,10 +1316,11 @@
           const val = Number(mins || 0);
           const sharePct = totalStopForBars > 0 ? Math.min(100, (val / totalStopForBars) * 100) : 0;
           const fillKey = (cat || "не определено").split(" ")[0];
+          const displayCat = cat === "плановое обслуживание" ? "план. обслуживание" : cat;
           return `
           <div class="cat-card">
             <div class="cat-card-top">
-              <span class="${catBadgeClass(cat)}">${escapeHtml(cat)}</span>
+              <span class="${catBadgeClass(cat)}" title="${escapeHtml(cat)}">${escapeHtml(displayCat)}</span>
               <strong>${val.toFixed(2).replace(/\.00$/, "")} мин</strong>
             </div>
             <div class="cat-progress" title="${sharePct.toFixed(1)}% от общих простоев">
