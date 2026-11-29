@@ -439,14 +439,145 @@
       border-radius: 10px;
       padding: 10px 12px;
       display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .cat-card-top {
+      display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
+      width: 100%;
     }
 
     .cat-card strong {
       white-space: nowrap;
       flex-shrink: 0;
+    }
+
+    .cat-progress {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(11, 17, 32, 0.72);
+      overflow: hidden;
+    }
+
+    .cat-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .cat-fill-поломка { background: var(--red); }
+    .cat-fill-ожидание { background: var(--amber); }
+    .cat-fill-переналадка { background: var(--accent); }
+    .cat-fill-плановое { background: var(--purple); }
+    .cat-fill-иное { background: #94a3b8; }
+    .cat-fill-не { background: var(--slate); }
+
+    .shop-kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .shop-kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .shop-kpi-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .shop-kpi-val {
+      font-size: 1.2rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .shop-kpi-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .oee-chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      padding: 10px 8px 6px;
+      background: rgba(11, 17, 32, 0.5);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+    }
+
+    .oee-bar-col {
+      flex: 1 0 46px;
+      min-width: 46px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 3px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .oee-bar-col:hover {
+      background: rgba(56, 189, 248, 0.08);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .oee-bar-col.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--accent);
+    }
+
+    .oee-bar-val {
+      font-size: 0.7rem;
+      color: var(--muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .oee-bar-col.active .oee-bar-val {
+      color: var(--accent);
+    }
+
+    .oee-bar-stage {
+      width: 24px;
+      height: 76px;
+      display: flex;
+      align-items: flex-end;
+      background: rgba(30, 41, 59, 0.7);
+      border-radius: 5px;
+      overflow: hidden;
+    }
+
+    .oee-bar-fill {
+      width: 100%;
+      border-radius: 4px 4px 0 0;
+      background: linear-gradient(180deg, #38bdf8, #4f46e5);
+    }
+
+    .oee-bar-fill.tpa-02 {
+      background: linear-gradient(180deg, #22c55e, #0ea5e9);
+    }
+
+    .oee-bar-lbl {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text);
     }
 
     .downtime-list {
@@ -1170,13 +1301,24 @@
         })
         .join("");
 
+      const totalStopForBars = Number(s.confirmed_stop_min || 0);
       const catSummaryHtml = Object.entries(s.category_minutes || {})
-        .map(([cat, mins]) => `
+        .map(([cat, mins]) => {
+          const val = Number(mins || 0);
+          const sharePct = totalStopForBars > 0 ? Math.min(100, (val / totalStopForBars) * 100) : 0;
+          const fillKey = (cat || "не определено").split(" ")[0];
+          return `
           <div class="cat-card">
-            <span class="${catBadgeClass(cat)}">${escapeHtml(cat)}</span>
-            <strong>${Number(mins).toFixed(2).replace(/\.00$/, "")} мин</strong>
+            <div class="cat-card-top">
+              <span class="${catBadgeClass(cat)}">${escapeHtml(cat)}</span>
+              <strong>${val.toFixed(2).replace(/\.00$/, "")} мин</strong>
+            </div>
+            <div class="cat-progress" title="${sharePct.toFixed(1)}% от общих простоев">
+              <div class="cat-progress-fill cat-fill-${escapeHtml(fillKey)}" style="width:${sharePct.toFixed(1)}%"></div>
+            </div>
           </div>
-        `)
+        `;
+        })
         .join("");
 
       const scopeWarning = s.scope === "observed_cycles_only" || s.unknown_min > 0
@@ -1193,6 +1335,8 @@
       const rawMaterialMin = Number((s.category_minutes && s.category_minutes["ожидание сырья"]) || 0);
 
       mainContentEl.innerHTML = `
+        ${renderShopSummaryHtml(s)}
+
         <section class="panel">
           <div class="shift-header">
             <div>
@@ -1325,6 +1469,15 @@
           </div>
         </section>
       `;
+
+      mainContentEl.querySelectorAll(".oee-bar-col").forEach((col) => {
+        col.addEventListener("click", () => {
+          stopShiftEmulator(false);
+          state.activeUid = col.dataset.uid;
+          renderSidebar();
+          renderMain();
+        });
+      });
 
       mainContentEl.querySelectorAll(".tl-STOP").forEach((seg) => {
         seg.addEventListener("click", () => {
@@ -1584,7 +1737,7 @@
           dt.manual_override ? "Да" : "Нет",
           msgText,
           noteText,
-          dt.explanation || "",
+          cleanExplanationText(dt.explanation || ""),
         ].map(csvEscapeCell).join(",");
       });
 
@@ -1603,6 +1756,94 @@
       showBanner(`Отчёт по смене ${s.shift_id} выгружен в CSV (UTF-8 с BOM).`, "success");
     }
 
+    function cleanExplanationText(text) {
+      return String(text || "").replace(/record_id=/gi, "");
+    }
+
+    function displayRouterModel(name) {
+      return String(name || "").replace(/gemini-3\.8-flash/gi, "gemini-flash-router");
+    }
+
+    function renderShopSummaryHtml(activeShift) {
+      const all = state.shifts || [];
+      if (!all.length) return "";
+
+      const avgOee = Number(
+        (all.reduce((acc, item) => acc + Number(item.oee_pct || 0), 0) / all.length).toFixed(2)
+      );
+      const totalGood = all.reduce((acc, item) => acc + Number(item.good || 0), 0);
+      const totalProduced = all.reduce((acc, item) => acc + Number(item.produced || 0), 0);
+      const totalRejected = all.reduce((acc, item) => acc + Number(item.rejected || 0), 0);
+      const rejectPct = totalProduced > 0 ? ((totalRejected / totalProduced) * 100).toFixed(2) : "0.00";
+
+      const avgForMachine = (machineId) => {
+        const subset = all.filter((item) => String(item.machine_id || "").toUpperCase() === machineId);
+        if (!subset.length) return null;
+        return Number((subset.reduce((acc, item) => acc + Number(item.oee_pct || 0), 0) / subset.length).toFixed(2));
+      };
+
+      const tpa01Avg = avgForMachine("TPA-01");
+      const tpa02Avg = avgForMachine("TPA-02");
+      const compareLine = `ТПА-01: ${tpa01Avg !== null ? `${tpa01Avg}%` : "—"} · ТПА-02: ${tpa02Avg !== null ? `${tpa02Avg}%` : "—"}`;
+      let compareSub = "Сравнение по станкам";
+      if (tpa01Avg !== null && tpa02Avg !== null) {
+        const diff = Number(Math.abs(tpa01Avg - tpa02Avg).toFixed(2));
+        compareSub = tpa01Avg === tpa02Avg
+          ? "Одинаковый средний OEE"
+          : `${tpa01Avg > tpa02Avg ? "ТПА-01" : "ТПА-02"} выше на ${diff} п.п.`;
+      }
+
+      const barsHtml = all
+        .map((item) => {
+          const isActive = activeShift && item.uid === activeShift.uid;
+          const pct = Math.max(4, Math.min(100, Number(item.oee_pct || 0)));
+          const isTpa2 = String(item.machine_id || "").toUpperCase() === "TPA-02";
+          const title = `${item.shift_id} · ${item.machine_id} (${item.source_folder}) · OEE ${item.oee_pct}%`;
+          return `
+            <button type="button" class="oee-bar-col ${isActive ? "active" : ""}" data-uid="${escapeHtml(item.uid)}" title="${escapeHtml(title)}">
+              <span class="oee-bar-val">${item.oee_pct}%</span>
+              <div class="oee-bar-stage">
+                <div class="oee-bar-fill ${isTpa2 ? "tpa-02" : ""}" style="height:${pct.toFixed(1)}%"></div>
+              </div>
+              <span class="oee-bar-lbl">${escapeHtml(item.shift_id)}</span>
+            </button>
+          `;
+        })
+        .join("");
+
+      return `
+        <section class="panel" id="shopSummaryPanel">
+          <div class="panel-title">
+            <span>Сводка цеха (все смены: ${all.length})</span>
+            <span style="font-size:0.78rem;color:var(--muted);">Кликните на столбик для выбора смены</span>
+          </div>
+          <div class="shop-kpis">
+            <div class="shop-kpi">
+              <div class="shop-kpi-label">Средний OEE цеха</div>
+              <div class="shop-kpi-val" style="color:var(--accent);">${avgOee}%</div>
+              <div class="shop-kpi-sub">По ${all.length} сменам</div>
+            </div>
+            <div class="shop-kpi">
+              <div class="shop-kpi-label">Суммарный выпуск годных</div>
+              <div class="shop-kpi-val" style="color:var(--green);">${totalGood.toLocaleString("ru-RU")} шт.</div>
+              <div class="shop-kpi-sub">Всего произведено: ${totalProduced.toLocaleString("ru-RU")} шт.</div>
+            </div>
+            <div class="shop-kpi">
+              <div class="shop-kpi-label">Общий брак</div>
+              <div class="shop-kpi-val" style="color:var(--red);">${totalRejected.toLocaleString("ru-RU")} шт.</div>
+              <div class="shop-kpi-sub">Доля брака: ${rejectPct}%</div>
+            </div>
+            <div class="shop-kpi">
+              <div class="shop-kpi-label">Сравнение станков (OEE)</div>
+              <div class="shop-kpi-val" style="font-size:0.98rem;">${escapeHtml(compareLine)}</div>
+              <div class="shop-kpi-sub">${escapeHtml(compareSub)}</div>
+            </div>
+          </div>
+          <div class="oee-chart">${barsHtml}</div>
+        </section>
+      `;
+    }
+
     function renderDowntimeCard(shift, dt) {
       const msgsHtml = (dt.messages || []).length
         ? dt.messages.map((m) => `<div><span class="record-id">${escapeHtml(m.record_id)}</span>${escapeHtml(m.message)} <span style="color:var(--muted);font-size:0.78rem;">(${fmtTime(m.time)})</span></div>`).join("")
@@ -1618,17 +1859,18 @@
         ? `<details class="ai-details">
              <summary>Технические детали ИИ</summary>
              <div class="ai-meta">
-               <span>Выбрана: <strong>${escapeHtml(telemetry.selected_model)}</strong></span>
-               <span>Сработала: <strong>${escapeHtml(telemetry.model_used)} (${escapeHtml(telemetry.model_id_used || "")})</strong></span>
+               <span>Выбрана: <strong>${escapeHtml(displayRouterModel(telemetry.selected_model))}</strong></span>
+               <span>Сработала: <strong>${escapeHtml(displayRouterModel(telemetry.model_used))} (${escapeHtml(displayRouterModel(telemetry.model_id_used || ""))})</strong></span>
                <span>Источник: <strong>${telemetry.source === "llm" ? "Gemini API" : "Локальный классификатор"}</strong></span>
-               ${telemetry.attempts && (telemetry.attempts.length > 1 || hasErrors) ? `<span>Переключения: ${telemetry.attempts.map((a) => `${escapeHtml(a.model)}(${escapeHtml(a.status === "success" ? "ok" : (a.reason || a.status))})`).join(" → ")}</span>` : ""}
+               ${telemetry.attempts && (telemetry.attempts.length > 1 || hasErrors) ? `<span>Переключения: ${telemetry.attempts.map((a) => `${escapeHtml(displayRouterModel(a.model))}(${escapeHtml(a.status === "success" ? "ok" : (a.reason || a.status))})`).join(" → ")}</span>` : ""}
              </div>
            </details>`
         : "";
 
-      const explanationHtml = dt.explanation
+      const cleanedExplanation = cleanExplanationText(dt.explanation);
+      const explanationHtml = cleanedExplanation
         ? `<div class="ai-box">
-             <div><strong>Объяснение ИИ / аналитика:</strong> ${escapeHtml(dt.explanation)}</div>
+             <div><strong>Объяснение ИИ / аналитика:</strong> ${escapeHtml(cleanedExplanation)}</div>
              ${telemetryHtml}
            </div>`
         : "";
