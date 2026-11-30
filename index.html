@@ -1125,6 +1125,18 @@
       return `${hh}:${mm}`;
     }
 
+    /*
+     * Пошаговый пересчёт и отрисовка метрик в эмуляторе смены (x60) с точным сведением в конце.
+     * Источник данных (SQLite `oee_data.db` -> таблица `shifts`, поле `payload_json`):
+     *   - `states[]` (`state`, `duration_min`, `record_id` из `states.csv`), `downtimes[]`;
+     *   - `produced`, `good`, `rejected`, `target_good`, `planned_min`, `run_min`,
+     *     `confirmed_stop_min`, `availability_pct`, `performance_pct`, `quality_pct`, `oee_pct`.
+     * Математические формулы на шаге progress ∈ [0, 1]:
+     *   - Доля отработанного RUN: runRatio = elapsedRunMin / totalRunMin.
+     *   - Текущий выпуск: producedNow = round(produced × runRatio), goodNow = round(good × runRatio).
+     *   - Текущие факторы: A = (elapsedRunMin / planned_min) × 100, Q = (goodNow / producedNow) × 100.
+     *   - Итоговый OEE (%) = (A / 100) × (P / 100) × (Q / 100) × 100 (при finished=true берутся точные итоги смены).
+     */
     function applyShiftValuesToDom(s, progress, simState, finished) {
       const states = s.states || [];
       const totalMin = states.reduce((acc, st) => acc + (st.duration_min || 0), 0) || 480;
@@ -1292,6 +1304,20 @@
       emulatorRafId = requestAnimationFrame(step);
     }
 
+    /*
+     * Отрисовка дашборда выбранной смены: KPI (OEE = A × P × Q), таймлайн состояний и распределение простоев по категориям.
+     * Источник данных (SQLite `oee_data.db` -> таблица `shifts`, поле `payload_json`,
+     * агрегированное на сервере из `shifts.csv`, `states.csv`, `quality.csv`, `messages.csv`, `notes.csv`):
+     *   - OEE и факторы: `oee_pct`, `availability_pct` (run_min / planned_min),
+     *     `performance_pct` (((produced × ideal_cycle_s) / active_cavities) / run_sec),
+     *     `quality_pct` (good / produced);
+     *   - План/факт: `target_good`, `produced`, `good`, `rejected`, `underproduction`;
+     *   - Простои по категориям: `category_minutes` и `confirmed_stop_min`.
+     * Математические формулы на клиенте:
+     *   - Доля сегмента таймлайна (%) = (state.duration_min / Σ state.duration_min) × 100.
+     *   - Доля категории в простоях (%) = (category_minutes[cat] / confirmed_stop_min) × 100.
+     *   - Текущий процент брака (%) = (rejected / produced) × 100.
+     */
     function renderMain() {
       stopShiftEmulator(false);
       const s = getActiveShift();
@@ -1575,6 +1601,19 @@
       }
     }
 
+    /*
+     * What-If симулятор («Цифровой советник цеха»): прогноз OEE и дополнительного выпуска годных деталей.
+     * Источник данных (SQLite `oee_data.db` -> таблица `shifts`, поле `payload_json`):
+     *   - `category_minutes["ожидание сырья"]` (сумма минут остановок с категорией «ожидание сырья»);
+     *   - `run_min`, `planned_min`, `produced`, `good`, `performance_pct`, `oee_pct`.
+     * Математические формулы:
+     *   - Высвобожденное время: savedStopMin = rawMin × (X / 100), newRunMin = run_min + savedStopMin.
+     *   - Прогнозная доступность: A_new = newRunMin / planned_min.
+     *   - Прогнозный выпуск: newProduced = round(produced + savedStopMin × (produced / run_min)).
+     *   - Прогнозное качество: Q_new = 1 − (Y / 100); newGood = round(newProduced × Q_new).
+     *   - Прогнозный OEE: OEE_new (%) = A_new × (performance_pct / 100) × Q_new × 100.
+     *   - Дополнительные годные детали: extraGood = max(0, newGood − good).
+     */
     function computeWhatIf(s, rawReductionPct, targetRejectPct) {
       const rawMin = Number((s.category_minutes && s.category_minutes["ожидание сырья"]) || 0);
       const savedStopMin = rawMin * (rawReductionPct / 100);
@@ -1646,6 +1685,16 @@
       ].join("\n");
     }
 
+    /*
+     * Автоматический анализ потерь OEE смены (выявление главного узкого места).
+     * Источник данных (SQLite `oee_data.db` -> таблица `shifts`, поле `payload_json`):
+     *   - `availability_pct`, `performance_pct`, `quality_pct` (составляющие OEE = A × P × Q);
+     *   - `confirmed_stop_min`, `unknown_min`, `category_minutes` (из `states.csv` и `downtimes[]`);
+     *   - `ideal_cycle_s`, `active_cavities` (из `shifts.csv`); `produced`, `rejected` (из `quality.csv`).
+     * Математическая формула:
+     *   - Потери по каждому фактору (п.п.) = 100 − фактор_pct.
+     *   - Главный драйвер потерь = argmax(100 − A, 100 − P, 100 − Q).
+     */
     function renderLossSummaryHtml(s) {
       const factors = [
         {
@@ -1774,6 +1823,17 @@
       return String(name || "").replace(/gemini-3\.8-flash/gi, "gemini-flash-router");
     }
 
+    /*
+     * Сводка по всему цеху (все смены), сравнение ТПА-01 vs ТПА-02 и диаграмма OEE.
+     * Источник данных (SQLite `oee_data.db` -> таблица `shifts`, поле `payload_json`,
+     * отдаваемое через GET /api/shifts в `state.shifts`):
+     *   - `shift_id`, `machine_id`, `source_folder`, `oee_pct`, `produced`, `good`, `rejected`.
+     * Математические формулы:
+     *   - Средний OEE цеха = (Σ oee_pct) / N, где N — общее число загруженных смен.
+     *   - Суммарный выпуск годных = Σ good; Общий выпуск = Σ produced; Общий брак = Σ rejected.
+     *   - Доля брака (%) = (Σ rejected / Σ produced) × 100.
+     *   - Средний OEE по станку (TPA-01 / TPA-02) = (Σ oee_pct по сменам станка) / N_станка.
+     */
     function renderShopSummaryHtml(activeShift) {
       const all = state.shifts || [];
       if (!all.length) return "";
